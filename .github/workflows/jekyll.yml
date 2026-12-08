@@ -30,6 +30,26 @@ jobs:
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v5
+      - name: Download LATEST_VERSION.txt for the update check of Natron 2.5 and older
+        # The feed of the latest stable Natron release (an asset that NatronGitHub/Natron's release_feed.yml
+        # uploads), served at the site root. A 404 (the latest release has none): deploy without it. Any other
+        # error fails the deployment.
+        env:
+          URL: https://github.com/NatronGitHub/Natron/releases/latest/download/LATEST_VERSION.txt
+        run: |
+          status=$(curl -sSL --retry 3 -o "$RUNNER_TEMP/LATEST_VERSION.txt" -w '%{http_code}' "$URL")
+          if [ "$status" = 404 ]; then
+            echo "::notice::the latest Natron release has no LATEST_VERSION.txt: the site is deployed without it"
+            exit 0
+          fi
+          [ "$status" = 200 ] || { echo "::error::$URL: HTTP $status"; exit 1; }
+          # the file that Natron's update check reads, nothing else
+          if ! grep -qx 'File version: [0-9][0-9]*' "$RUNNER_TEMP/LATEST_VERSION.txt" ||
+            ! grep -qx 'Software version: [0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*' "$RUNNER_TEMP/LATEST_VERSION.txt"; then
+            echo "::error::$URL is not an update feed:"; cat "$RUNNER_TEMP/LATEST_VERSION.txt"; exit 1
+          fi
+          cp "$RUNNER_TEMP/LATEST_VERSION.txt" LATEST_VERSION.txt
+          cat LATEST_VERSION.txt
       - name: Build with Jekyll
         # Outputs to the './_site' directory by default
         run: bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"
